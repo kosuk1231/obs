@@ -1,0 +1,620 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>정책토론회 중계 운영 패널</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+/* 운영 패널: OBS 도크(좁은 창)와 일반 브라우저 모두에서 쓰는 한 줄 세로 배치 */
+:root {
+  color-scheme: dark;
+  --bg: #121615;
+  --panel: #1b211f;
+  --panel-2: #232b28;
+  --line: #2f3a36;
+  --text: #e8ece9;
+  --soft: #9aa7a1;
+  --gold: #e6cb8d;
+  --green: #2f8f6d;
+  --live: #e5484d;
+  --warn: #f0a54a;
+  --font: "Noto Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--bg); color: var(--text); font: 400 14px/1.5 var(--font); }
+body { padding: 12px; }
+.wrap { max-width: 760px; margin: 0 auto; display: grid; gap: 12px; }
+button, input { font: inherit; color: inherit; }
+button { cursor: pointer; }
+:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+
+.head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.head h1 { margin: 0; font-size: 16px; font-weight: 700; flex: 1 1 auto; min-width: 0; }
+.status {
+  display: inline-flex; align-items: center; gap: 7px; padding: 5px 11px; border-radius: 999px;
+  background: var(--panel-2); color: var(--soft); font-size: 13px; font-weight: 700; white-space: nowrap;
+}
+.status::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: #5b6762; }
+.status.ok { color: #9ee6c4; } .status.ok::before { background: #3ccf8e; }
+.status.wait { color: var(--warn); } .status.wait::before { background: var(--warn); }
+.btn {
+  border: 1px solid var(--line); background: var(--panel-2); border-radius: 8px;
+  padding: 7px 12px; font-weight: 700; font-size: 13px;
+}
+.btn:hover { border-color: #4a5a54; }
+.btn.primary { background: var(--green); border-color: var(--green); color: #fff; }
+.btn[disabled] { opacity: .5; cursor: not-allowed; }
+
+.onair { display: flex; align-items: center; gap: 10px; font-size: 13px; color: var(--soft); flex-wrap: wrap; }
+.onair b { color: var(--text); font-size: 15px; }
+.onair .dot { padding: 2px 8px; border-radius: 4px; background: var(--live); color: #fff; font-weight: 700; font-size: 12px; letter-spacing: .04em; }
+
+.preview { position: relative; aspect-ratio: 16 / 9; border-radius: 8px; overflow: hidden; background: #000; border: 1px solid var(--line); }
+.preview iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; pointer-events: none; }
+
+.cues { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.cue {
+  position: relative; text-align: left; min-height: 64px; padding: 10px 12px 10px 36px;
+  border: 1px solid var(--line); border-radius: 10px; background: var(--panel);
+  display: grid; align-content: center; gap: 2px;
+}
+.cue:hover { background: var(--panel-2); }
+.cue .k { position: absolute; left: 11px; top: 11px; font-size: 12px; font-weight: 700; color: var(--soft); }
+.cue b { font-size: 15px; line-height: 1.3; }
+.cue span { font-size: 12px; color: var(--soft); }
+.cue.on { border-color: var(--live); background: #2a1719; box-shadow: inset 0 0 0 1px var(--live); }
+.cue.on .k { color: var(--live); }
+.cue.on::after {
+  content: "송출 중"; position: absolute; right: 10px; top: 9px;
+  font-size: 11px; font-weight: 700; color: #fff; background: var(--live); padding: 1px 6px; border-radius: 4px;
+}
+@media (max-width: 420px) { .cues { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+.box { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; display: grid; gap: 10px; }
+.box h2 { margin: 0; font-size: 14px; font-weight: 700; display: flex; align-items: center; gap: 8px; }
+.box h2 small { font-weight: 400; color: var(--soft); font-size: 12px; }
+.sub { font-size: 12px; color: var(--soft); margin: 0; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip {
+  border: 1px solid var(--line); background: var(--panel-2); border-radius: 999px;
+  padding: 6px 12px; font-size: 13px; font-weight: 500;
+}
+.chip[aria-pressed="true"] { background: var(--gold); border-color: var(--gold); color: #1a2a24; font-weight: 700; }
+.group { display: grid; gap: 6px; }
+.group > .lab { font-size: 12px; color: var(--soft); font-weight: 700; }
+
+.fields { display: grid; grid-template-columns: 90px 1fr; gap: 6px 10px; align-items: center; }
+.fields label { font-size: 12px; color: var(--soft); font-weight: 700; }
+input[type="text"], input[type="password"], input[type="url"] {
+  width: 100%; min-width: 0; padding: 8px 10px; border-radius: 7px;
+  border: 1px solid var(--line); background: #0f1312;
+}
+input:focus { border-color: var(--gold); outline: none; }
+.row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.row input { flex: 1 1 160px; }
+.titles { display: grid; gap: 6px; }
+.titles .row label { width: 84px; flex: none; font-size: 12px; color: var(--soft); font-weight: 700; }
+
+details.box > summary { cursor: pointer; font-weight: 700; font-size: 14px; list-style: none; display: flex; align-items: center; gap: 8px; }
+details.box > summary::before { content: "▸"; color: var(--soft); }
+details.box[open] > summary::before { content: "▾"; }
+.grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; }
+.help { margin: 0; padding-left: 18px; color: var(--soft); font-size: 12px; display: grid; gap: 3px; }
+.log { margin: 0; padding: 8px 10px; background: #0f1312; border-radius: 7px; max-height: 140px; overflow: auto; font-size: 12px; color: var(--soft); list-style: none; display: grid; gap: 2px; }
+.log li.err { color: #ff9a9d; } .log li.ok { color: #9ee6c4; }
+.toast { position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); background: #2a1719; border: 1px solid var(--live); color: #ffd7d8; padding: 9px 14px; border-radius: 8px; font-size: 13px; max-width: 92vw; }
+.toast[hidden] { display: none; }
+.keys { font-size: 12px; color: var(--soft); margin: 0; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="head">
+    <h1>정책토론회 중계 운영</h1>
+    <span class="status" id="status">OBS 연결 안 됨</span>
+    <button class="btn" id="quickConnect" type="button">OBS 연결</button>
+  </div>
+
+  <div class="onair"><span class="dot">ON AIR</span><b id="onairLabel">대기 화면</b><span id="obsScene"></span></div>
+
+  <div class="preview"><iframe id="pv" src="overlay.html?embed=1" title="송출 화면 미리보기" tabindex="-1"></iframe></div>
+
+  <div class="cues" id="cues"></div>
+  <p class="keys">버튼 왼쪽 위의 키(1~9, 0, -, =)로도 화면을 바꿀 수 있습니다(입력 칸 밖에서).</p>
+
+  <section class="box">
+    <h2>모션 효과 <small>등장 효과, 금빛 입자, 빛 반사</small></h2>
+    <div class="row">
+      <div class="chips" id="chips-motion"></div>
+      <button class="btn" type="button" id="replay">등장 효과 다시 재생</button>
+    </div>
+  </section>
+
+  <section class="box">
+    <h2>발표자 이름 <small>발제 화면 오른쪽에 표시. 여러 명을 고르면 함께 표시</small></h2>
+    <div class="group"><span class="lab">발제 1</span><div class="chips" id="chips-talk1"></div></div>
+    <div class="group"><span class="lab">발제 2</span><div class="chips" id="chips-talk2"></div></div>
+  </section>
+
+  <section class="box">
+    <h2>토론 발언자 <small>지금 말하는 사람을 강조</small></h2>
+    <div class="chips" id="chips-panel"></div>
+  </section>
+
+  <section class="box">
+    <h2>사회자 이름 <small>오프닝·사회, 마무리 인사 화면 아래에 표시(회장 인사말은 data.js의 greeting)</small></h2>
+    <div class="fields">
+      <label for="mcLabel">구분</label><input type="text" id="mcLabel" placeholder="사회">
+      <label for="mcName">성함</label><input type="text" id="mcName" placeholder="비워 두면 행사 제목 표시">
+      <label for="mcRole">직함</label><input type="text" id="mcRole">
+      <label for="mcOrg">소속</label><input type="text" id="mcOrg">
+    </div>
+    <div class="row">
+      <button class="btn primary" type="button" id="mcApply">화면에 반영</button>
+      <button class="btn" type="button" id="mcClear">이름 내리기</button>
+    </div>
+  </section>
+
+  <section class="box">
+    <h2>타이틀 화면 문구 <small>노란 판에 들어가는 글</small></h2>
+    <div class="titles" id="titles"></div>
+  </section>
+
+  <details class="box" id="settings">
+    <summary>OBS 연결·설정</summary>
+    <div class="grid2">
+      <div class="group">
+        <span class="lab">웹소켓 주소</span>
+        <input type="text" id="wsUrl" value="ws://127.0.0.1:4455" spellcheck="false">
+      </div>
+      <div class="group">
+        <span class="lab">웹소켓 비밀번호</span>
+        <input type="password" id="wsPw" autocomplete="off" placeholder="OBS 도구 › WebSocket 서버 설정">
+      </div>
+    </div>
+    <div class="row">
+      <button class="btn primary" type="button" id="connect">연결</button>
+      <button class="btn" type="button" id="disconnect">연결 끊기</button>
+    </div>
+
+    <div class="group">
+      <span class="lab">OBS 장면 이름</span>
+      <div class="fields" id="sceneFields"></div>
+    </div>
+    <div class="group">
+      <span class="lab">OBS 소스 이름</span>
+      <div class="fields" id="sourceFields"></div>
+    </div>
+
+    <div class="group">
+      <span class="lab">OBS 자동 구성</span>
+      <ol class="help">
+        <li>OBS에서 영상 소스를 위 이름(노트북·발표자캠·메인캠·수어통역)으로 먼저 만들어 두세요. 풀샷·좌장 카메라가 따로 있으면 그 소스 이름을 위 칸에 적어 주세요.</li>
+        <li>버튼을 누르면 장면 5개를 만들고, 송출 화면(브라우저 소스)을 맨 아래에 깔고, 영상 소스를 각 장면의 액자 자리에 맞춰 배치합니다.</li>
+        <li>여러 번 눌러도 됩니다. 이미 있는 장면·소스는 위치만 다시 맞춥니다.</li>
+      </ol>
+      <div class="row"><button class="btn primary" type="button" id="setup">OBS 자동 구성</button></div>
+    </div>
+
+    <div class="group">
+      <span class="lab">송출 화면 주소(브라우저 소스에 넣는 주소)</span>
+      <div class="row">
+        <input type="text" id="overlayUrl" readonly spellcheck="false">
+        <button class="btn" type="button" id="copyUrl">복사</button>
+      </div>
+    </div>
+
+    <div class="group">
+      <span class="lab">기록</span>
+      <ul class="log" id="log"></ul>
+    </div>
+  </details>
+</div>
+<div class="toast" id="toast" role="alert" hidden></div>
+
+<script src="data.js"></script>
+<script src="obs.js"></script>
+<script>
+(function () {
+  'use strict';
+  var D = window.EVENT_DATA;
+  var APP = 'sasw-obs';
+  var KEY = 'sasw-obs-control';
+  var $ = function (id) { return document.getElementById(id); };
+
+  /* ───────── 상태 ───────── */
+  var S = {
+    cue: 'wait',
+    lastTab: 'opening',
+    badges: {},
+    speakers: { talk1: [0], talk2: [0] },
+    panelIdx: -1,
+    mc: Object.assign({}, D.mc),
+    motion: true,
+    replay: 0,
+    ws: 'ws://127.0.0.1:4455',
+    pw: '',
+    scenes: Object.assign({}, D.obsScenes),
+    sources: Object.assign({}, D.obsSources)
+  };
+  try {
+    var saved = JSON.parse(localStorage.getItem(KEY) || 'null');
+    if (saved) {
+      Object.keys(S).forEach(function (k) { if (saved[k] !== undefined) S[k] = saved[k]; });
+      S.scenes = Object.assign({}, D.obsScenes, saved.scenes || {});
+      S.sources = Object.assign({}, D.obsSources, saved.sources || {});
+      if (!saved.mc || !saved.mc.name) S.mc = Object.assign({}, D.mc);
+    }
+  } catch (e) {}
+  function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} }
+
+  function cueById(id) { return D.cues.filter(function (c) { return c.id === id; })[0] || D.cues[0]; }
+  function badgeOf(c) { return (S.badges[c.id] != null ? S.badges[c.id] : c.badge) || ''; }
+
+  function payload() {
+    var c = cueById(S.cue);
+    var tab = c.tab || S.lastTab || 'opening';
+    return {
+      cue: c.id, layout: c.layout, tab: tab,
+      badge: c.layout === 'title' ? badgeOf(c) : '',
+      talk: c.talk || 'talk1',
+      speakers: c.talk ? (S.speakers[c.talk] || [0]) : [0],
+      panelIdx: S.panelIdx,
+      mc: S.mc,
+      person: c.person === 'greeting' ? D.greeting : c.person === 'mc' ? S.mc : null,
+      motion: S.motion !== false,
+      replay: S.replay
+    };
+  }
+
+  /* ───────── 기록·알림 ───────── */
+  function log(msg, kind) {
+    var li = document.createElement('li');
+    var t = new Date();
+    li.textContent = ('0' + t.getHours()).slice(-2) + ':' + ('0' + t.getMinutes()).slice(-2) + ':' + ('0' + t.getSeconds()).slice(-2) + '  ' + msg;
+    if (kind) li.className = kind;
+    $('log').insertBefore(li, $('log').firstChild);
+  }
+  var toastTimer;
+  function toast(msg) {
+    var el = $('toast');
+    el.textContent = msg; el.hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { el.hidden = true; }, 4500);
+  }
+
+  /* ───────── 송출 화면으로 보내기 ───────── */
+  var bc = null;
+  try { bc = new BroadcastChannel(APP); } catch (e) {}
+  var obs = new ObsClient();
+
+  function sendState() {
+    var msg = { app: APP, type: 'state', state: payload() };
+    try { $('pv').contentWindow.postMessage(msg, '*'); } catch (e) {}
+    if (bc) { try { bc.postMessage(msg); } catch (e) {} }
+    if (obs.ready) {
+      return obs.call('BroadcastCustomEvent', { eventData: msg }).catch(function (e) { log('송출 화면 전달 실패: ' + e.message, 'err'); });
+    }
+    return Promise.resolve();
+  }
+
+  if (bc) bc.onmessage = function (e) { if (e.data && e.data.app === APP && e.data.type === 'hello') sendState(); };
+  $('pv').addEventListener('load', function () { setTimeout(sendState, 150); });
+
+  /* ───────── 화면 버튼 ───────── */
+  var sceneLabel = { title: '타이틀', main: '메인캠', talk: '발표', full: '풀샷', chair: '좌장' };
+  var KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0', '-', '='];
+  var cuesEl = $('cues');
+  D.cues.forEach(function (c, i) {
+    var b = document.createElement('button');
+    b.type = 'button'; b.className = 'cue'; b.dataset.id = c.id;
+    var k = document.createElement('span'); k.className = 'k'; k.textContent = KEYS[i] || '';
+    var t = document.createElement('b'); t.textContent = c.label;
+    var s = document.createElement('span'); s.textContent = 'OBS ' + sceneLabel[c.obs];
+    b.appendChild(k); b.appendChild(t); b.appendChild(s);
+    b.addEventListener('click', function () { go(c.id); });
+    cuesEl.appendChild(b);
+  });
+
+  function paintCues() {
+    Array.prototype.forEach.call(cuesEl.children, function (b) {
+      b.classList.toggle('on', b.dataset.id === S.cue);
+      b.setAttribute('aria-pressed', b.dataset.id === S.cue ? 'true' : 'false');
+    });
+    $('onairLabel').textContent = cueById(S.cue).label;
+  }
+
+  function go(id) {
+    var c = cueById(id);
+    S.cue = c.id;
+    if (c.tab) S.lastTab = c.tab;
+    save(); paintCues();
+    return sendState().then(function () {
+      if (!obs.ready) return;
+      var scene = S.scenes[c.obs];
+      return obs.call('SetCurrentProgramScene', { sceneName: scene }).then(function () {
+        log('화면 전환: ' + c.label + ' (' + scene + ')', 'ok');
+      }).catch(function (e) {
+        log('장면 전환 실패(' + scene + '): ' + e.message, 'err');
+        toast('OBS 장면 "' + scene + '"으로 바꾸지 못했습니다. 설정에서 장면 이름을 확인하거나 자동 구성을 눌러 주세요.');
+      });
+    });
+  }
+
+  document.addEventListener('keydown', function (e) {
+    if (e.target.closest('input, textarea') || e.metaKey || e.ctrlKey || e.altKey) return;
+    var n = KEYS.indexOf(e.key);
+    if (n !== -1 && D.cues[n]) { e.preventDefault(); go(D.cues[n].id); }
+  });
+
+  /* ───────── 발표자·토론자 ───────── */
+  function chip(text, pressed, onClick) {
+    var b = document.createElement('button');
+    b.type = 'button'; b.className = 'chip'; b.textContent = text;
+    b.setAttribute('aria-pressed', pressed ? 'true' : 'false');
+    b.addEventListener('click', onClick);
+    return b;
+  }
+  function liveIf(cond) { save(); if (cond) sendState(); }
+
+  function paintSpeakers() {
+    ['talk1', 'talk2'].forEach(function (key) {
+      var box = $('chips-' + key); box.textContent = '';
+      var sel = S.speakers[key] || [0];
+      D.talks[key].speakers.forEach(function (p, i) {
+        box.appendChild(chip(p.name + ' ' + p.role, sel.indexOf(i) !== -1, function () {
+          var cur = (S.speakers[key] || [0]).slice();
+          var at = cur.indexOf(i);
+          if (at === -1) cur.push(i); else if (cur.length > 1) cur.splice(at, 1);
+          cur.sort();
+          S.speakers[key] = cur;
+          paintSpeakers();
+          liveIf(cueById(S.cue).talk === key);
+        }));
+      });
+    });
+    var pb = $('chips-panel'); pb.textContent = '';
+    pb.appendChild(chip('강조 없음(좌장 표시)', S.panelIdx === -1, function () { S.panelIdx = -1; paintSpeakers(); liveIf(S.cue === 'panel'); }));
+    D.panel.forEach(function (p, i) {
+      pb.appendChild(chip((p.chair ? '좌장 ' : '') + p.name + ' ' + p.role, S.panelIdx === i, function () {
+        S.panelIdx = i; paintSpeakers(); liveIf(S.cue === 'panel');
+      }));
+    });
+  }
+
+  /* ───────── 모션 ───────── */
+  function paintMotion() {
+    var box = $('chips-motion'); box.textContent = '';
+    box.appendChild(chip('켜기', S.motion !== false, function () { S.motion = true; paintMotion(); liveIf(true); log('모션 효과 켬'); }));
+    box.appendChild(chip('끄기', S.motion === false, function () { S.motion = false; paintMotion(); liveIf(true); log('모션 효과 끔'); }));
+  }
+  $('replay').addEventListener('click', function () { S.replay = (S.replay || 0) + 1; liveIf(true); log('등장 효과 다시 재생'); });
+
+  /* ───────── 사회자 ───────── */
+  ['Label', 'Name', 'Role', 'Org'].forEach(function (k) { $('mc' + k).value = S.mc[k.toLowerCase()] || ''; });
+  function mcLive() { return cueById(S.cue).person === 'mc'; }
+  $('mcApply').addEventListener('click', function () {
+    S.mc = { label: $('mcLabel').value.trim(), name: $('mcName').value.trim(), role: $('mcRole').value.trim(), org: $('mcOrg').value.trim() };
+    liveIf(mcLive());
+    log('사회자 이름 반영: ' + (S.mc.name || '(행사 제목)'));
+  });
+  $('mcClear').addEventListener('click', function () {
+    S.mc = Object.assign({}, S.mc, { name: '' });
+    $('mcName').value = '';
+    liveIf(mcLive());
+    log('사회자 이름 내림');
+  });
+
+  /* ───────── 타이틀 문구 ───────── */
+  D.cues.filter(function (c) { return c.layout === 'title'; }).forEach(function (c) {
+    var row = document.createElement('div'); row.className = 'row';
+    var lab = document.createElement('label'); lab.textContent = c.label; lab.htmlFor = 'badge-' + c.id;
+    var inp = document.createElement('input'); inp.type = 'text'; inp.id = 'badge-' + c.id; inp.value = badgeOf(c);
+    var btn = document.createElement('button'); btn.type = 'button'; btn.className = 'btn'; btn.textContent = '반영';
+    function applyBadge() { S.badges[c.id] = inp.value.trim(); liveIf(S.cue === c.id); log(c.label + ' 문구: ' + (S.badges[c.id] || '(없음)')); }
+    btn.addEventListener('click', applyBadge);
+    inp.addEventListener('keydown', function (e) { if (e.key === 'Enter') applyBadge(); });
+    row.appendChild(lab); row.appendChild(inp); row.appendChild(btn);
+    $('titles').appendChild(row);
+  });
+
+  /* ───────── 설정 ───────── */
+  var sceneNames = { title: '타이틀', main: '메인캠', talk: '발표', full: '풀샷', chair: '좌장' };
+  var sourceNames = { overlay: '송출 화면', laptop: '노트북', speakerCam: '발표자 캠', mainCam: '메인 캠', fullCam: '풀샷 캠', chairCam: '좌장 캠', sign: '수어통역' };
+  function fieldRows(container, map, store) {
+    Object.keys(map).forEach(function (k) {
+      var lab = document.createElement('label'); lab.textContent = map[k]; lab.htmlFor = 'f-' + k;
+      var inp = document.createElement('input'); inp.type = 'text'; inp.id = 'f-' + k; inp.value = store[k];
+      inp.addEventListener('change', function () { store[k] = inp.value.trim() || store[k]; inp.value = store[k]; save(); });
+      container.appendChild(lab); container.appendChild(inp);
+    });
+  }
+  fieldRows($('sceneFields'), sceneNames, S.scenes);
+  fieldRows($('sourceFields'), sourceNames, S.sources);
+
+  $('wsUrl').value = S.ws;
+  $('wsPw').value = S.pw;
+  function overlayUrl() {
+    var u = new URL('overlay.html', location.href);
+    if (S.ws && S.ws !== 'ws://127.0.0.1:4455') u.searchParams.set('ws', S.ws);
+    if (S.pw) u.searchParams.set('pw', S.pw);
+    return u.href;
+  }
+  function paintUrl() { $('overlayUrl').value = overlayUrl(); }
+  paintUrl();
+  $('copyUrl').addEventListener('click', function () {
+    var v = $('overlayUrl').value;
+    var done = function () { log('송출 화면 주소를 복사했습니다.', 'ok'); };
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(v).then(done, function () { $('overlayUrl').select(); toast('자동 복사가 막혀 있습니다. 선택된 주소를 Ctrl+C로 복사해 주세요.'); });
+    } else { $('overlayUrl').select(); toast('선택된 주소를 Ctrl+C로 복사해 주세요.'); }
+  });
+
+  /* ───────── OBS 연결 ───────── */
+  function setStatus(kind, text) {
+    var el = $('status'); el.className = 'status' + (kind ? ' ' + kind : ''); el.textContent = text;
+    $('quickConnect').textContent = kind === 'ok' ? '연결 끊기' : 'OBS 연결';
+  }
+  obs.on('open', function () { setStatus('ok', 'OBS 연결됨'); });
+  obs.on('close', function () { setStatus('', 'OBS 연결 끊김'); $('obsScene').textContent = ''; log('OBS 연결이 끊어졌습니다.', 'err'); });
+  obs.on('CustomEvent', function (d) { if (d && d.app === APP && d.type === 'hello') { sendState(); log('송출 화면이 연결되어 현재 상태를 보냈습니다.'); } });
+  obs.on('CurrentProgramSceneChanged', function (d) { $('obsScene').textContent = 'OBS 장면: ' + d.sceneName; });
+
+  function connect() {
+    S.ws = $('wsUrl').value.trim() || 'ws://127.0.0.1:4455';
+    S.pw = $('wsPw').value;
+    save(); paintUrl();
+    setStatus('wait', '연결 중…');
+    return obs.connect(S.ws, S.pw).then(function () {
+      log('OBS에 연결했습니다.', 'ok');
+      obs.call('GetCurrentProgramScene').then(function (r) { $('obsScene').textContent = 'OBS 장면: ' + (r.currentProgramSceneName || r.sceneName || ''); }).catch(function () {});
+      sendState();
+    }).catch(function (e) {
+      setStatus('', 'OBS 연결 안 됨');
+      log(e.message, 'err');
+      toast(e.message);
+      $('settings').open = true;
+    });
+  }
+  $('connect').addEventListener('click', connect);
+  $('disconnect').addEventListener('click', function () { obs.close(); setStatus('', 'OBS 연결 안 됨'); });
+  $('quickConnect').addEventListener('click', function () {
+    if (obs.ready) { obs.close(); setStatus('', 'OBS 연결 안 됨'); } else { connect(); }
+  });
+
+  /* ───────── OBS 자동 구성 ───────── */
+  var B = D.boxes;
+  var PLAN = {
+    title: [['sign', B.sign]],
+    main: [['mainCam', B.main], ['sign', B.sign]],
+    talk: [['laptop', B.main], ['speakerCam', B.side], ['sign', B.sign]],
+    full: [['fullCam', B.full], ['sign', B.sign]],
+    chair: [['chairCam', B.main], ['sign', B.sign]]
+  };
+
+  function boxTransform(b) {
+    return {
+      positionX: b.x, positionY: b.y, alignment: 5, rotation: 0,
+      boundsType: 'OBS_BOUNDS_SCALE_INNER', boundsWidth: b.w, boundsHeight: b.h, boundsAlignment: 0
+    };
+  }
+
+  function setup() {
+    if (!obs.ready) { toast('먼저 OBS에 연결해 주세요.'); $('settings').open = true; return; }
+    var btn = $('setup'); btn.disabled = true; btn.textContent = '구성하는 중…';
+    var missing = [];
+    var inputs = {};
+    var ov = S.sources.overlay;
+
+    obs.call('GetSceneList').then(function (r) {
+      var have = (r.scenes || []).map(function (s) { return s.sceneName; });
+      return Object.keys(S.scenes).reduce(function (p, key) {
+        var name = S.scenes[key];
+        if (have.indexOf(name) !== -1) return p;
+        return p.then(function () { return obs.call('CreateScene', { sceneName: name }); }).then(function () { log('장면 만듦: ' + name, 'ok'); });
+      }, Promise.resolve());
+    }).then(function () {
+      return obs.call('GetInputList');
+    }).then(function (r) {
+      (r.inputs || []).forEach(function (i) { inputs[i.inputName] = i.inputKind; });
+      var settings = { url: overlayUrl(), width: 1920, height: 1080, is_local_file: false, reroute_audio: false, shutdown: false, restart_when_active: false };
+      if (inputs[ov]) {
+        return obs.call('SetInputSettings', { inputName: ov, inputSettings: settings, overlay: true }).then(function () { log('송출 화면 주소 갱신: ' + ov, 'ok'); });
+      }
+      return obs.call('CreateInput', { sceneName: S.scenes.title, inputName: ov, inputKind: 'browser_source', inputSettings: settings, sceneItemEnabled: true })
+        .then(function () { inputs[ov] = 'browser_source'; log('송출 화면(브라우저 소스) 만듦: ' + ov, 'ok'); });
+    }).then(function () {
+      return Object.keys(S.scenes).reduce(function (p, key) {
+        return p.then(function () { return arrangeScene(key, inputs, missing); });
+      }, Promise.resolve());
+    }).then(function () {
+      if (missing.length) {
+        var uniq = missing.filter(function (v, i) { return missing.indexOf(v) === i; });
+        log('OBS에 없는 소스: ' + uniq.join(', ') + ' — 이 이름으로 만든 뒤 다시 눌러 주세요.', 'err');
+        toast('구성은 끝났지만 OBS에 없는 소스가 있습니다: ' + uniq.join(', '));
+      } else {
+        log('OBS 자동 구성을 마쳤습니다.', 'ok');
+      }
+      return go(S.cue);
+    }).catch(function (e) {
+      log('자동 구성 실패: ' + e.message, 'err');
+      toast('자동 구성 중 문제가 생겼습니다: ' + e.message);
+    }).then(function () { btn.disabled = false; btn.textContent = 'OBS 자동 구성'; });
+  }
+
+  function arrangeScene(key, inputs, missing) {
+    var sceneName = S.scenes[key];
+    var ov = S.sources.overlay;
+    var needed = PLAN[key];
+    var usedNames = needed.map(function (n) { return S.sources[n[0]]; });
+    var allVideo = ['laptop', 'speakerCam', 'mainCam', 'fullCam', 'chairCam', 'sign'].map(function (k) { return S.sources[k]; })
+      .filter(function (v, i, a) { return a.indexOf(v) === i; });
+
+    function list() { return obs.call('GetSceneItemList', { sceneName: sceneName }).then(function (r) { return r.sceneItems || []; }); }
+    function findId(items, name) { var it = items.filter(function (i) { return i.sourceName === name; })[0]; return it ? it.sceneItemId : null; }
+    function ensure(items, name, enabled) {
+      var id = findId(items, name);
+      if (id != null) return Promise.resolve(id);
+      return obs.call('CreateSceneItem', { sceneName: sceneName, sourceName: name, sceneItemEnabled: enabled }).then(function (r) { return r.sceneItemId; });
+    }
+
+    return list().then(function (items) {
+      var chain = Promise.resolve();
+      // 1. 송출 화면을 맨 아래에, 원래 크기로
+      if (inputs[ov]) {
+        chain = chain.then(function () { return ensure(items, ov, true); }).then(function (id) {
+          return obs.call('SetSceneItemTransform', { sceneName: sceneName, sceneItemId: id, sceneItemTransform: { positionX: 0, positionY: 0, alignment: 5, rotation: 0, scaleX: 1, scaleY: 1, boundsType: 'OBS_BOUNDS_NONE', cropLeft: 0, cropRight: 0, cropTop: 0, cropBottom: 0 } })
+            .then(function () { return obs.call('SetSceneItemEnabled', { sceneName: sceneName, sceneItemId: id, sceneItemEnabled: true }); })
+            .then(function () { return obs.call('SetSceneItemIndex', { sceneName: sceneName, sceneItemId: id, sceneItemIndex: 0 }); });
+        });
+      }
+      // 2. 필요한 영상 소스를 액자 자리에
+      needed.forEach(function (n) {
+        var name = S.sources[n[0]], box = n[1];
+        if (!inputs[name]) { missing.push(name); return; }
+        chain = chain.then(function () { return ensure(items, name, true); }).then(function (id) {
+          return obs.call('SetSceneItemTransform', { sceneName: sceneName, sceneItemId: id, sceneItemTransform: boxTransform(box) })
+            .then(function () { return obs.call('SetSceneItemEnabled', { sceneName: sceneName, sceneItemId: id, sceneItemEnabled: true }); });
+        });
+      });
+      // 3. 이 장면에서 쓰지 않는 영상 소스는 숨김
+      allVideo.forEach(function (name) {
+        if (usedNames.indexOf(name) !== -1) return;
+        var id = findId(items, name);
+        if (id == null) return;
+        chain = chain.then(function () { return obs.call('SetSceneItemEnabled', { sceneName: sceneName, sceneItemId: id, sceneItemEnabled: false }); });
+      });
+      // 4. 풀샷 장면은 카메라 → 송출 화면(투명) → 수어통역 순으로 쌓음
+      if (key === 'full') {
+        chain = chain.then(list).then(function (now) {
+          var cam = findId(now, S.sources.fullCam), ovId = findId(now, ov), sign = findId(now, S.sources.sign);
+          var c2 = Promise.resolve();
+          if (cam != null) c2 = c2.then(function () { return obs.call('SetSceneItemIndex', { sceneName: sceneName, sceneItemId: cam, sceneItemIndex: 0 }); });
+          if (ovId != null) c2 = c2.then(function () { return obs.call('SetSceneItemIndex', { sceneName: sceneName, sceneItemId: ovId, sceneItemIndex: cam != null ? 1 : 0 }); });
+          if (sign != null) c2 = c2.then(function () { return obs.call('SetSceneItemIndex', { sceneName: sceneName, sceneItemId: sign, sceneItemIndex: now.length - 1 }); });
+          return c2;
+        });
+      }
+      return chain.then(function () { log('장면 정리: ' + sceneName, 'ok'); });
+    });
+  }
+  $('setup').addEventListener('click', setup);
+
+  /* ───────── 시작 ───────── */
+  paintCues();
+  paintSpeakers();
+  paintMotion();
+  var hadSaved = false;
+  try { hadSaved = !!localStorage.getItem(KEY); } catch (e) {}
+  if (hadSaved) {
+    connect();
+  } else {
+    $('settings').open = true;
+  }
+})();
+</script>
+</body>
+</html>
